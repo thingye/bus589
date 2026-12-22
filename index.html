@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="589">
+<meta name="theme-color" content="#000000">
+<title>589</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #000;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 16px; }
+  .panel {
+    background: #1c1c1e;
+    border-radius: 20px;
+    padding: 22px 20px;
+    min-height: 300px;
+  }
+  .station { font-size: 30px; line-height: 1.25; font-weight: 800; }
+  .dest { font-size: 22px; color: #ccc; font-weight: 600; margin-top: 6px; }
+  .state { font-size: 24px; color: #aaa; font-weight: 600; text-align: center; padding: 64px 0 40px; }
+  .first { text-align: center; padding: 22px 0 18px; border-bottom: 1px solid #333; }
+  .first .minutes { color: #ffd60a; font-size: 96px; line-height: 1; font-weight: 800; letter-spacing: -2px; }
+  .first .unit { color: #ffd60a; font-size: 26px; font-weight: 700; margin-top: 8px; }
+  .first .time, .first .remark { font-size: 19px; color: #ddd; margin-top: 8px; }
+  .eta {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+    padding: 16px 2px; border-bottom: 1px solid #333;
+  }
+  .eta:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .eta .time { font-size: 20px; color: #ddd; }
+  .eta .remark { font-size: 16px; color: #999; margin-top: 4px; }
+  .eta .minutes { color: #8e8e93; font-size: 34px; font-weight: 800; white-space: nowrap; }
+  .eta .minutes small { font-size: 17px; font-weight: 600; }
+  .updated { color: #777; font-size: 14px; text-align: center; margin-top: 20px; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="updated" class="updated"></div>
+<script>
+(function () {
+  "use strict";
+
+  var CACHE_KEY = "bus589_stop_ids_v1";
+  var PANELS = [
+    {
+      id: "saiShaWan",
+      station: "西沙灣站",
+      destLabel: "往九龍灣",
+      destKeyword: "九龍灣",
+      stopKeywords: ["西沙灣"]
+    },
+    {
+      id: "howMingStreet",
+      station: "巧明街／偉業街站",
+      destLabel: "往西沙灣",
+      destKeyword: "西沙灣",
+      stopKeywords: ["巧明街", "偉業街"]
+    }
+  ];
+
+  var app = document.getElementById("app");
+  var updated = document.getElementById("updated");
+  var timer = null;
+  var loading = false;
+  var rows = [];
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  PANELS.forEach(function (panel) {
+    var section = el("section", "panel");
+    section.appendChild(el("div", "station", panel.station));
+    section.appendChild(el("div", "dest", "城巴 589 · " + panel.destLabel));
+    var body = el("div");
+    body.appendChild(el("div", "state", "載入中…"));
+    section.appendChild(body);
+    app.appendChild(section);
+    rows.push({ panel: panel, body: body });
+  });
+
+  function fetchJson(url) {
+    return fetch(url, { cache: "no-store" }).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    });
+  }
+
+  function readCache() {
+    try {
+      var parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writeCache(cache) {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch (e) {}
+  }
+
+  function findStopIds(cache) {
+    var missing = PANELS.filter(function (panel) { return !cache[panel.id]; });
+    if (!missing.length) return Promise.resolve(cache);
+
+    return Promise.all(["outbound", "inbound"].map(function (dir) {
+      return fetchJson("https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/589/" + dir)
+        .then(function (result) { return { dir: dir, data: result.data || [] }; });
+    })).then(function (results) {
+      var occurrences = {};
+      var stopIds = [];
+      results.forEach(function (result) {
+        result.data.forEach(function (entry) {
+          if (!entry.stop) return;
+          if (!occurrences[entry.stop]) {
+            occurrences[entry.stop] = {};
+            stopIds.push(entry.stop);
+          }
+          occurrences[entry.stop][result.dir] = true;
+        });
+      });
+      return Promise.all(stopIds.map(function (stopId) {
+        return fetchJson("https://rt.data.gov.hk/v2/transport/citybus/stop/" + encodeURIComponent(stopId))
+          .then(function (result) {
+            var stop = result.data || {};
+            stop._dirs = occurrences[stopId] || {};
+            return stop;
+          })
+          .catch(function () { return {}; });
+      }));
+    }).then(function (stops) {
+      missing.forEach(function (panel) {
+        var candidates = stops.filter(function (stop) {
+          return stop.stop && panel.stopKeywords.some(function (keyword) {
+            return (stop.name_tc || "").indexOf(keyword) !== -1;
+          });
+        }).map(function (stop) {
+          var matched = panel.stopKeywords.filter(function (keyword) {
+            return (stop.name_tc || "").indexOf(keyword) !== -1;
+          }).length;
+          var score = matched * 2;
+          if (panel.id === "howMingStreet" && stop._dirs && stop._dirs.inbound) score += 1;
+          return { stop: stop, score: score };
+        }).sort(function (a, b) { return b.score - a.score; });
+
+        if (candidates.length) cache[panel.id] = candidates[0].stop.stop;
+      });
+      writeCache(cache);
+      return cache;
+    });
+  }
+
+  function formatTime(date) {
+    return date.toLocaleTimeString("zh-HK", {
+      hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Hong_Kong"
+    });
+  }
+
+  function showState(row, text) {
+    row.body.textContent = "";
+    row.body.appendChild(el("div", "state", text));
+  }
+
+  function showEtas(row, etas) {
+    if (!etas.length) {
+      showState(row, "冇班次");
+      return;
+    }
+    row.body.textContent = "";
+    etas.slice(0, 3).forEach(function (item, index) {
+      var etaDate = new Date(item.eta);
+      var mins = Math.max(0, Math.round((etaDate.getTime() - Date.now()) / 60000));
+      if (index === 0) {
+        var first = el("div", "first");
+        first.appendChild(el("div", "minutes", mins === 0 ? "即將" : String(mins)));
+        first.appendChild(el("div", "unit", mins === 0 ? "到站" : "分鐘後到站"));
+        first.appendChild(el("div", "time", "到站時間 " + formatTime(etaDate)));
+        if (item.rmk_tc) first.appendChild(el("div", "remark", item.rmk_tc));
+        row.body.appendChild(first);
+      } else {
+        var etaRow = el("div", "eta");
+        var left = el("div");
+        left.appendChild(el("div", "time", "到站時間 " + formatTime(etaDate)));
+        if (item.rmk_tc) left.appendChild(el("div", "remark", item.rmk_tc));
+        var right = el("div", "minutes");
+        right.appendChild(document.createTextNode(mins === 0 ? "即將到站" : String(mins) + " "));
+        if (mins !== 0) right.appendChild(el("small", "", "分鐘"));
+        etaRow.appendChild(left);
+        etaRow.appendChild(right);
+        row.body.appendChild(etaRow);
+      }
+    });
+  }
+
+  function loadPanel(row, cache) {
+    var stopId = cache[row.panel.id];
+    if (!stopId) {
+      showState(row, "攞唔到");
+      return Promise.resolve();
+    }
+    return fetchJson("https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/" + encodeURIComponent(stopId) + "/589")
+      .then(function (result) {
+        var etas = (result.data || []).filter(function (entry) {
+          return entry.eta &&
+            (entry.dest_tc || "").indexOf(row.panel.destKeyword) !== -1 &&
+            !isNaN(new Date(entry.eta).getTime());
+        }).sort(function (a, b) {
+          return new Date(a.eta) - new Date(b.eta);
+        });
+        showEtas(row, etas);
+      })
+      .catch(function () {
+        showState(row, "攞唔到");
+      });
+  }
+
+  function load() {
+    if (loading || document.hidden) return;
+    loading = true;
+    var cache = readCache();
+    findStopIds(cache).then(function (resolvedCache) {
+      return Promise.all(rows.map(function (row) {
+        return loadPanel(row, resolvedCache);
+      }));
+    }).catch(function () {
+      rows.forEach(function (row) {
+        if (!cache[row.panel.id]) showState(row, "攞唔到");
+      });
+      return Promise.all(rows.filter(function (row) {
+        return cache[row.panel.id];
+      }).map(function (row) {
+        return loadPanel(row, cache);
+      }));
+    }).then(function () {
+      updated.textContent = "最後更新 " + new Date().toLocaleTimeString("zh-HK", {
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+        hour12: false, timeZone: "Asia/Hong_Kong"
+      });
+      loading = false;
+    });
+  }
+
+  function startTimer() {
+    stopTimer();
+    timer = setInterval(load, 30000);
+  }
+
+  function stopTimer() {
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      stopTimer();
+    } else {
+      load();
+      startTimer();
+    }
+  });
+
+  load();
+  startTimer();
+})();
+</script>
+</body>
+</html>
