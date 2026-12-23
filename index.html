@@ -12,11 +12,38 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <title>589</title>
 <style>
+  :root {
+    color-scheme: light dark;
+    --bg: #F2F2F7;
+    --card: #fff;
+    --text: #000;
+    --dest: #6c6c70;
+    --state: #6c6c70;
+    --separator: #d1d1d6;
+    --accent: #007aff;
+    --time: #6c6c70;
+    --remark: #6c6c70;
+    --updated: #6c6c70;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000;
+      --card: #1c1c1e;
+      --text: #fff;
+      --dest: #ccc;
+      --state: #aaa;
+      --separator: #333;
+      --accent: #ffd60a;
+      --time: #ddd;
+      --remark: #999;
+      --updated: #777;
+    }
+  }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
-    background: #000;
-    color: #fff;
+    background: var(--bg);
+    color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
     min-height: 100vh;
     min-height: 100dvh;
@@ -24,28 +51,28 @@
   }
   main { max-width: 640px; margin: 0 auto; display: grid; gap: 16px; }
   .panel {
-    background: #1c1c1e;
+    background: var(--card);
     border-radius: 20px;
     padding: 22px 20px;
     min-height: 300px;
   }
   .station { font-size: 30px; line-height: 1.25; font-weight: 800; }
-  .dest { font-size: 22px; color: #ccc; font-weight: 600; margin-top: 6px; }
-  .state { font-size: 24px; color: #aaa; font-weight: 600; text-align: center; padding: 64px 0 40px; }
-  .first { text-align: center; padding: 22px 0 18px; border-bottom: 1px solid #333; }
-  .first .minutes { color: #ffd60a; font-size: 96px; line-height: 1; font-weight: 800; letter-spacing: -2px; }
-  .first .unit { color: #ffd60a; font-size: 26px; font-weight: 700; margin-top: 8px; }
-  .first .time, .first .remark { font-size: 19px; color: #ddd; margin-top: 8px; }
+  .dest { font-size: 22px; color: var(--dest); font-weight: 600; margin-top: 6px; }
+  .state { font-size: 24px; color: var(--state); font-weight: 600; text-align: center; padding: 64px 0 40px; }
+  .first { text-align: center; padding: 22px 0 18px; border-bottom: 1px solid var(--separator); }
+  .first .minutes { color: var(--accent); font-size: 96px; line-height: 1; font-weight: 800; letter-spacing: -2px; }
+  .first .unit { color: var(--accent); font-size: 26px; font-weight: 700; margin-top: 8px; }
+  .first .time, .first .remark { font-size: 19px; color: var(--time); margin-top: 8px; }
   .eta {
     display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
-    padding: 16px 2px; border-bottom: 1px solid #333;
+    padding: 16px 2px; border-bottom: 1px solid var(--separator);
   }
   .eta:last-child { border-bottom: 0; padding-bottom: 2px; }
-  .eta .time { font-size: 20px; color: #ddd; }
-  .eta .remark { font-size: 16px; color: #999; margin-top: 4px; }
+  .eta .time { font-size: 20px; color: var(--time); }
+  .eta .remark { font-size: 16px; color: var(--remark); margin-top: 4px; }
   .eta .minutes { color: #8e8e93; font-size: 34px; font-weight: 800; white-space: nowrap; }
   .eta .minutes small { font-size: 17px; font-weight: 600; }
-  .updated { color: #777; font-size: 14px; text-align: center; margin-top: 20px; }
+  .updated { color: var(--updated); font-size: 14px; text-align: center; margin-top: 20px; }
 </style>
 </head>
 <body>
